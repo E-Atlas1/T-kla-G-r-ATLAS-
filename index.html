@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>💖 Benimle çıkar mısın 💖</title>
+<style>
+  :root{
+    --dark:#150009;
+    --accent1:#ff2e63;
+    --accent2:#ff88b3;
+    --soft:#fff6f8;
+  }
+  html,body{height:100%;margin:0;-webkit-font-smoothing:antialiased;font-family:Inter, "Helvetica Neue", Arial, sans-serif; }
+  body{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: linear-gradient(180deg, #3b0018 0%, #150009 60%, #0a0005 100%);
+    overflow:hidden;
+    color:var(--soft);
+    padding:18px;
+  }
+
+  /* Container */
+  .wrap{
+    width:min(900px,96%);
+    max-width:900px;
+    text-align:center;
+    z-index:10;
+    pointer-events:auto;
+  }
+
+  /* Main title */
+  h1{
+    margin:0;
+    font-weight:900;
+    font-size:clamp(28px,8.6vw,64px);
+    color: #fff;
+    letter-spacing:1px;
+    transform-origin:center;
+    opacity:0;
+    transform:translateY(-12px) scale(.98);
+    animation: titleIn 700ms cubic-bezier(.2,.9,.3,1) forwards;
+    text-shadow: 0 8px 30px rgba(255,30,100,0.12);
+  }
+  @keyframes titleIn{to{opacity:1; transform:translateY(0) scale(1);} }
+
+  /* subtitle */
+  p.lead{
+    margin:10px 0 24px;
+    color:rgba(255,230,240,0.95);
+    font-size:clamp(12px,3.5vw,18px);
+    opacity:0.95;
+  }
+
+  /* Buttons row */
+  .btn-row{
+    display:flex;
+    gap:clamp(28px,7.5vw,120px);
+    justify-content:center;
+    margin-top:8px;
+    align-items:center;
+    pointer-events:auto;
+  }
+  button{
+    -webkit-tap-highlight-color:transparent;
+    border:0;
+    border-radius:14px;
+    padding:16px 34px;
+    font-weight:800;
+    font-size:clamp(16px,4.6vw,26px);
+    cursor:pointer;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.48);
+    transition: transform .18s cubic-bezier(.2,.9,.3,1), box-shadow .18s ease;
+    min-width:130px;
+    user-select:none;
+    touch-action:manipulation;
+  }
+  #yes{ background: linear-gradient(135deg,var(--accent1),#ff5a8d); color:#fff; }
+  #no { background: linear-gradient(135deg,#fff6f8,var(--accent2)); color:#8b0021; }
+
+  button:active{ transform: translateY(2px) scale(.985); }
+
+  /* Final message (mat beyaz, büyük) */
+  #final{
+    display:none;
+    margin-top:22px;
+    font-size:clamp(20px,6.6vw,38px);
+    font-weight:900;
+    color:#ffffff; /* mat beyaz */
+    text-align:center;
+    line-height:1.18;
+  }
+
+  /* signature */
+  #signature{
+    display:none;
+    margin-top:12px;
+    font-size:clamp(12px,3.6vw,18px);
+    color:rgba(255,235,240,0.95);
+    font-weight:600;
+  }
+
+  /* full-screen canvas for efficient particles */
+  canvas#fx{
+    position:fixed;
+    inset:0;
+    z-index:5;
+    pointer-events:none;
+    touch-action:none;
+  }
+
+  /* small responsive tweaks */
+  @media (max-width:560px){
+    .btn-row{ gap:18px; padding:6px; }
+    button{ padding:12px 18px; border-radius:12px; min-width:110px; }
+  }
+
+</style>
+</head>
+<body>
+
+  <div class="wrap" role="main" aria-labelledby="mainTitle">
+    <h1 id="mainTitle">💖 Benimle çıkar mısın 💖</h1>
+    <p class="lead">Her “Hayır” seçimi, “Evet”i daha güçlü yapar — tercih senin.</p>
+
+    <div class="btn-row" id="btnRow">
+      <button id="yes" aria-label="Evet">EVET 💖</button>
+      <button id="no" aria-label="Hayır">HAYIR 💔</button>
+    </div>
+
+    <div id="final" aria-live="polite"></div>
+    <div id="signature">💌 Senin için yaptım — Someone who loves you 💞</div>
+  </div>
+
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+<script>
+/* Professional, mobile-optimized particle & text-typing system
+   - canvas particle renderer (hearts, confetti, stars)
+   - safe max particles for Android
+   - NO overlap: 'no' won't jump over 'yes' button area
+   - final text types char-by-char; on certain character/word spawn small hearts
+   - falling hearts from top + bursts when yes pressed
+   - 8-second total main effect (pulses)
+*/
+
+(function(){
+  // canvas setup
+  const canvas = document.getElementById('fx');
+  const ctx = canvas.getContext('2d');
+  let DPR = Math.max(1, window.devicePixelRatio || 1);
+  let W = innerWidth, H = innerHeight;
+  function resize(){ DPR = Math.max(1, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; canvas.width = Math.floor(W*DPR); canvas.height = Math.floor(H*DPR); canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; ctx.setTransform(DPR,0,0,DPR,0,0); }
+  resize();
+  window.addEventListener('resize', ()=>{ clearTimeout(window._rT); window._rT = setTimeout(resize,120); });
+
+  const particles = [];
+  const MAX_PARTICLES = 380; // safe for modern Android; reduce if older devices stutter
+  const colors = ['#ff2e63','#ff6b8a','#ffd6e0','#ffffff','#ff9bb3'];
+
+  function rand(a,b){ return Math.random()*(b-a)+a; }
+  function choose(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+  // spawn particles in a burst
+  function spawnBurst(x,y,amount,scale=1){
+    for(let i=0;i<amount;i++){
+      if(particles.length > MAX_PARTICLES) break;
+      const r = Math.random();
+      const type = r < 0.45 ? 'heart' : (r < 0.8 ? 'conf' : 'star');
+      const speed = rand(1.8,6.5)*scale;
+      const ang = rand(-120,-60) * Math.PI/180 + rand(-0.4,0.4);
+      const vx = Math.cos(ang)*speed;
+      const vy = Math.sin(ang)*speed;
+      particles.push({
+        x,y,vx,vy,ax:0, ay:0.05*rand(0.6,1.2),
+        life: Math.floor(rand(90,180)), ttl:0,
+        size: type==='conf' ? rand(6,12) : (type==='heart'? rand(12,26) : rand(4,9)),
+        color: choose(colors), type, rot:rand(0,Math.PI*2), vrot:rand(-0.14,0.14)
+      });
+    }
+  }
+
+  // spawn falling hearts from top
+  function spawnFallingHearts(total,spread=1.0){
+    for(let i=0;i<total;i++){
+      const x = rand(8, W-8);
+      const y = rand(-H*0.8, -20);
+      const vy = rand(0.6,2.8);
+      particles.push({
+        x,y,vx:rand(-0.4,0.4), vy, ax:0, ay:0.01,
+        life: Math.floor(rand(200,360)), ttl:0,
+        size: rand(10,28), color: choose(colors), type:'heart', rot:rand(0,Math.PI*2), vrot:rand(-0.06,0.06)
+      });
+    }
+  }
+
+  function drawHeart(x,y,size,color,rot){
+    ctx.save(); ctx.translate(x,y); ctx.rotate(rot); ctx.scale(size/24, size/24);
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.bezierCurveTo(5,-20,24,-12,24,2);
+    ctx.bezierCurveTo(24,18,0,32,0,32);
+    ctx.bezierCurveTo(0,32,-24,18,-24,2);
+    ctx.bezierCurveTo(-24,-12,-5,-20,0,-7);
+    ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+    ctx.restore();
+  }
+
+  function update(){
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.vx *= 0.998; p.vy += p.ay;
+      p.x += p.vx; p.y += p.vy; p.rot += p.vrot; p.ttl++;
+      if(p.ttl > p.life || p.y > H+60 || p.x < -80 || p.x > W+80) particles.splice(i,1);
+    }
+  }
+
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    for(const p of particles){
+      const a = Math.max(0, 1 - (p.ttl / p.life));
+      ctx.globalAlpha = a;
+      if(p.type === 'conf'){
+        ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+        ctx.fillStyle = p.color; ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size*1.6);
+        ctx.restore();
+      } else if(p.type === 'heart'){
+        drawHeart(p.x,p.y,p.size,p.color,p.rot);
+      } else {
+        ctx.beginPath(); ctx.fillStyle = p.color; ctx.arc(p.x,p.y,p.size/2,0,Math.PI*2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function loop(){ update(); render(); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+
+  /* ---------- Interaction logic ---------- */
+  const yesBtn = document.getElementById('yes');
+  const noBtn = document.getElementById('no');
+  const finalEl = document.getElementById('final');
+  const sigEl = document.getElementById('signature');
+  const btnRow = document.getElementById('btnRow');
+
+  // helper: center coords
+  function center(el){
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width/2, y: r.top + r.height/2, w: r.width, h: r.height, rect: r };
+  }
+
+  // place 'no' in a position that avoids overlapping yes (tries multiple times)
+  function placeNoAvoidingYes(){
+    const yesC = center(yesBtn);
+    const margin = 20;
+    for(let attempts=0; attempts<30; attempts++){
+      const nx = Math.round(rand(12, W - noBtn.offsetWidth - 12));
+      const ny = Math.round(rand(120, H - noBtn.offsetHeight - 24));
+      const cx = nx + noBtn.offsetWidth/2;
+      const cy = ny + noBtn.offsetHeight/2;
+      const dx = cx - yesC.x, dy = cy - yesC.y;
+      const dist = Math.hypot(dx,dy);
+      if(dist > (yesC.w*0.9 + noBtn.offsetWidth*0.9 + margin)){
+        noBtn.style.position = 'absolute';
+        noBtn.style.left = nx + 'px';
+        noBtn.style.top = ny + 'px';
+        return;
+      }
+    }
+    // fallback: place at far edge
+    if(yesC.x < W/2){
+      noBtn.style.position='absolute';
+      noBtn.style.left = Math.round(W - noBtn.offsetWidth - 18) + 'px';
+      noBtn.style.top = Math.round(rand(140, H - noBtn.offsetHeight - 30)) + 'px';
+    } else {
+      noBtn.style.position='absolute';
+      noBtn.style.left = '18px';
+      noBtn.style.top = Math.round(rand(140, H - noBtn.offsetHeight - 30)) + 'px';
+    }
+  }
+
+  // when NO is pressed: jump away, enlarge YES, small local burst near YES
+  function handleNo(){
+    placeNoAvoidingYes();
+    const curr = Number(yesBtn.dataset.scale || 1);
+    const next = Math.min(4.0, curr + 0.36);
+    yesBtn.dataset.scale = next;
+    yesBtn.style.transform = `scale(${next})`;
+    yesBtn.style.transition = 'transform 220ms cubic-bezier(.2,.9,.3,1)';
+    // small cheer at yes
+    const yc = center(yesBtn);
+    spawnBurst(yc.x + rand(-18,18), yc.y + rand(-10,10), 36, 0.9);
+  }
+
+  // when YES is pressed: hide row, type out final text char-by-char with heart bursts per word/char
+  function handleYes(){
+    btnRow.style.transition = 'opacity .28s ease';
+    btnRow.style.opacity = 0;
+    setTimeout(()=> btnRow.style.display = 'none', 320);
+
+    // show final block (will be filled by typeWriter)
+    finalEl.style.display = 'block';
+    sigEl.style.display = 'block';
+
+    // main timed pulses: 8 seconds total, 6 pulses (every ~1.33s)
+    const centerX = W/2, centerY = H/2.8;
+    const pulses = 6;
+    const interval = Math.floor(8000 / pulses);
+    let shot = 0;
+    const iv = setInterval(()=>{
+      spawnBurst(centerX + rand(-120,120), centerY + rand(-80,80), 120, 1.05);
+      shot++;
+      if(shot >= pulses) clearInterval(iv);
+    }, interval);
+
+    // falling hearts over 8 seconds (spread)
+    for(let i=0;i<18;i++){
+      setTimeout(()=> spawnFallingHearts(8), rand(0,8000));
+    }
+
+    // typewriter: TDK'ya uygun final line
+    const finalText = "💞 EVET'E BASTIYSAN, CEVABINI MESAJ OLARAK DA BEKLİYOR OLACAĞIM 💞";
+    typeWrite(finalText, finalEl, 45, () => {
+      // after typing complete, small celebratory burst
+      spawnBurst(centerX, centerY, 90, 1.1);
+    });
+  }
+
+  // typewriter that emits small hearts from each typed character's position
+  function typeWrite(text, container, delay=45, cb){
+    container.innerHTML = "";
+    let i=0;
+    const spanWrap = document.createElement('div');
+    spanWrap.style.display='inline-block';
+    spanWrap.style.whiteSpace='pre-wrap';
+    container.appendChild(spanWrap);
+
+    const step = ()=>{
+      if(i >= text.length){ if(cb) cb(); return; }
+      const ch = text[i++];
+      const chSpan = document.createElement('span');
+      chSpan.textContent = ch;
+      chSpan.style.display='inline-block';
+      chSpan.style.opacity = '0';
+      chSpan.style.transform = 'translateY(8px) scale(.98)';
+      chSpan.style.transition = 'all 260ms cubic-bezier(.2,.9,.3,1)';
+      spanWrap.appendChild(chSpan);
+      // force layout then animate in
+      requestAnimationFrame(()=> {
+        chSpan.style.opacity = '1';
+        chSpan.style.transform = 'translateY(0) scale(1)';
+        // spawn a tiny heart from near this char once in a while
+        if(ch.trim().length && Math.random() < 0.65){
+          const rect = chSpan.getBoundingClientRect();
+          const cx = rect.left + rect.width/2;
+          const cy = rect.top + rect.height/2;
+          spawnBurst(cx + rand(-6,6), cy + rand(-6,6), 6, 0.5);
+        }
+      });
+      setTimeout(step, delay + Math.floor(rand(-10,20)));
+    };
+    step();
+  }
+
+  // listeners (touch & pointer friendly)
+  noBtn.addEventListener('pointerdown', (e)=>{ e.preventDefault(); handleNo(); }, {passive:false});
+  noBtn.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') handleNo(); });
+
+  yesBtn.addEventListener('pointerdown', (e)=>{ e.preventDefault(); handleYes(); }, {passive:false});
+  yesBtn.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') handleYes(); });
+
+  // initial soft sparkle
+  spawnBurst(W*0.5, H*0.25, 28, 0.8);
+
+  // expose debug controls lightly (optional)
+  window._party = { spawnBurst, spawnFallingHearts, particles };
+
+})(); // IIFE end
+</script>
+</body>
+</html>
